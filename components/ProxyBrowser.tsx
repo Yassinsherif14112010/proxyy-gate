@@ -11,6 +11,8 @@ import {
   Globe,
   Home,
   Lock,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   Search,
   Shield,
@@ -117,6 +119,8 @@ export default function ProxyBrowser({
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const viewportContainerRef = useRef<HTMLElement | null>(null);
 
   const [sessionStack, setSessionStack] = useState<string[]>(() =>
     activeUrl ? [activeUrl] : []
@@ -170,6 +174,46 @@ export default function ProxyBrowser({
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
   }, [activeUrl, currentFrameKey, onTitleDiscovered]);
+
+  // Sync Exit Full Screen with native browser fullscreenchange and Escape key
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullScreen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullScreen) {
+        setIsFullScreen(false);
+        if (document.fullscreenElement && document.exitFullscreen) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      }
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullScreen]);
+
+  const enterFullScreen = () => {
+    setIsFullScreen(true);
+    const el = viewportContainerRef.current;
+    if (el && typeof el.requestFullscreen === 'function') {
+      void el.requestFullscreen().catch(() => {
+        // Fallback: stay in full-viewport edge-to-edge immersive mode
+      });
+    }
+  };
+
+  const exitFullScreen = () => {
+    setIsFullScreen(false);
+    if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+      void document.exitFullscreen().catch(() => {});
+    }
+  };
 
   const mapValidationError = (
     code: 'EMPTY' | 'INVALID_SCHEME' | 'INVALID_URL' | 'BLOCKED_HOST'
@@ -245,9 +289,18 @@ export default function ProxyBrowser({
     const ForwardIcon = locale === 'ar' ? ArrowLeft : ArrowRight;
 
     return (
-      <section className="flex flex-col h-[calc(100vh-4.25rem)] bg-white">
-        {/* Compact Browser Control Bar with generous URL bar space */}
-        <div className="border-b border-slate-200 bg-slate-50 px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2">
+      <section
+        ref={viewportContainerRef}
+        data-fullscreen={isFullScreen ? 'true' : 'false'}
+        className={
+          isFullScreen
+            ? 'fixed inset-0 z-50 flex flex-col w-screen h-screen bg-white'
+            : 'flex flex-col h-[calc(100vh-4.25rem)] bg-white'
+        }
+      >
+        {/* Compact Browser Control Bar (hidden completely in Full Screen mode) */}
+        {!isFullScreen && (
+          <div className="border-b border-slate-200 bg-slate-50 px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -349,6 +402,16 @@ export default function ProxyBrowser({
               </span>
             </button>
 
+            <button
+              type="button"
+              onClick={enterFullScreen}
+              title={dict.fullScreenBtn}
+              className="h-10 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>{dict.fullScreenBtn}</span>
+            </button>
+
             <a
               href={rawProxyHref}
               target="_blank"
@@ -361,8 +424,9 @@ export default function ProxyBrowser({
             </a>
           </div>
         </div>
+        )}
 
-        {errorMsg && (
+        {!isFullScreen && errorMsg && (
           <div
             role="alert"
             className="bg-red-50 border-b border-red-200 px-4 py-2.5 text-sm text-red-800 flex items-center gap-2"
@@ -373,7 +437,7 @@ export default function ProxyBrowser({
         )}
 
         {/* Loading indicator stripe */}
-        {isLoadingFrame && (
+        {!isFullScreen && isLoadingFrame && (
           <div className="bg-teal-50 border-b border-teal-200 px-4 py-2 text-xs text-teal-900 flex items-center justify-between">
             <span>{dict.loadingPage}</span>
             <span className="font-mono text-teal-700 truncate max-w-[260px]" dir="ltr">
@@ -384,6 +448,17 @@ export default function ProxyBrowser({
 
         {/* Sandboxed Proxy Iframe */}
         <div className="relative flex-1 bg-white">
+          {isFullScreen && (
+            <button
+              type="button"
+              onClick={exitFullScreen}
+              aria-label={dict.exitFullScreenAria}
+              title={dict.exitFullScreenAria}
+              className="fixed top-3 end-3 z-50 h-9 w-9 inline-flex items-center justify-center rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white opacity-30 hover:opacity-100 focus-visible:opacity-100 transition-opacity shadow-sm"
+            >
+              <Minimize2 className="w-4 h-4" />
+            </button>
+          )}
           <iframe
             key={currentFrameKey}
             title={`Proxied page: ${getDisplayHost(activeUrl)}`}

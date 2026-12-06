@@ -31,6 +31,8 @@ export interface Dictionary {
   homeAria: string;
   openRawProxy: string;
   copyShareLink: string;
+  fullScreenBtn: string;
+  exitFullScreenAria: string;
   loadingPage: string;
   errEmpty: string;
   errScheme: string;
@@ -97,6 +99,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     homeAria: 'الصفحة الرئيسية',
     openRawProxy: 'فتح مباشر',
     copyShareLink: 'نسخ الرابط',
+    fullScreenBtn: 'ملء الشاشة',
+    exitFullScreenAria: 'إظهار شريط البروكسي (Esc)',
     loadingPage: 'جارٍ جلب الصفحة عبر خادم البروكسي...',
     errEmpty: 'يرجى إدخال رابط موقع أو عبارة بحث أولاً.',
     errScheme: 'يُسمح فقط بروابط http و https الآمنة.',
@@ -161,6 +165,8 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     homeAria: 'Proxy home',
     openRawProxy: 'Direct view',
     copyShareLink: 'Copy link',
+    fullScreenBtn: 'Full screen',
+    exitFullScreenAria: 'Exit full screen (Esc)',
     loadingPage: 'Fetching page via proxy server...',
     errEmpty: 'Please enter a website URL or search term first.',
     errScheme: 'Only http and https URLs are supported.',
