@@ -60,6 +60,13 @@ export interface Dictionary {
   optionsSearchTitle: string;
   optionsSearchDesc: string;
   optionsPrivacyTitle: string;
+  optionsRenderModeTitle: string;
+  optionsRenderModeDesc: string;
+  renderModeLabel: string;
+  renderModeDirect: string;
+  renderModeDirectDesc: string;
+  renderModeFramed: string;
+  renderModeFramedDesc: string;
   optionsResetBtn: string;
   optionsSavedNotice: string;
   // Footer
@@ -129,6 +136,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     optionsSearchDesc:
       'يُستخدم تلقائياً عند كتابة كلمات بحث بدلاً من رابط موقع. يمكنك تغييره أيضاً من الصفحة الرئيسية.',
     optionsPrivacyTitle: 'حماية المحتوى وتوفير البيانات',
+    optionsRenderModeTitle: 'طريقة عرض المواقع',
+    optionsRenderModeDesc:
+      'الوضع المباشر يفتح الموقع بملء الصفحة دون إطار لتجنّب شاشات التحذير المتكررة على الاستضافات المجانية.',
+    renderModeLabel: 'طريقة الفتح',
+    renderModeDirect: 'مباشر (بدون إطار)',
+    renderModeDirectDesc:
+      'يفتح الموقع بملء الصفحة مباشرة مع شريط عائم للرجوع وتعطيل تلقائي للسكربتات الخارجية للحماية.',
+    renderModeFramed: 'داخل إطار معزول',
+    renderModeFramedDesc:
+      'يعرض الموقع داخل إطار معزول مع شريط تنقل علوي وزر ملء الشاشة وإمكانية تشغيل JavaScript.',
     optionsResetBtn: 'استعادة الإعدادات الافتراضية',
     optionsSavedNotice: 'تُطبّق التغييرات فوراً على الجلسة الحالية.',
     footerCopy: 'بوابة مسار للويب بروكسي · اتصال محمي عبر الخادم الوسيط بدون حفظ للبيانات',
@@ -195,6 +212,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
     optionsSearchDesc:
       'Used automatically when typing search keywords instead of a URL. Also switchable from the home bar.',
     optionsPrivacyTitle: 'Content & Bandwidth Controls',
+    optionsRenderModeTitle: 'Page Display Mode',
+    optionsRenderModeDesc:
+      'Direct mode opens proxied sites top-level without an iframe, avoiding free-host warning loops.',
+    renderModeLabel: 'Display mode',
+    renderModeDirect: 'Direct (No iframe)',
+    renderModeDirectDesc:
+      'Loads full-page directly with a collapsible return dock and automatic script stripping for safety.',
+    renderModeFramed: 'Sandboxed frame',
+    renderModeFramedDesc:
+      'Loads inside an isolated frame with toolbar controls, full-screen toggle, and optional JavaScript.',
     optionsResetBtn: 'Reset to defaults',
     optionsSavedNotice: 'Changes apply immediately to your next proxied request.',
     footerCopy: 'Masar Web Proxy · Server-routed browsing with local-only history',

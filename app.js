@@ -7,12 +7,13 @@ try {
   next = require('next');
 } catch (err) {
   console.error(
-    'Dependencies are not installed yet (missing "next" in node_modules). Run "npm install" (or "yarn install") and "npm run build" first.'
+    'Dependencies are not installed yet (missing "next" in node_modules). Run "npm install" and "npm run build" first.'
   );
   throw err;
 }
 
 const port = parseInt(process.env.PORT || '3000', 10);
+const host = process.env.HOST ? process.env.HOST.trim() : '';
 const hasProductionBuild = fs.existsSync(path.join(__dirname, '.next', 'BUILD_ID'));
 const dev = process.env.NODE_ENV === 'development' || !hasProductionBuild;
 
@@ -23,16 +24,30 @@ app
   .prepare()
   .then(() => {
     const server = http.createServer((req, res) => {
+      // Preserve forwarded host/protocol headers when served behind Passenger or IPv4 tunnels
+      if (!req.headers['x-forwarded-host'] && req.headers.host) {
+        req.headers['x-forwarded-host'] = req.headers.host;
+      }
+      if (!req.headers['x-forwarded-proto']) {
+        req.headers['x-forwarded-proto'] = req.socket.encrypted ? 'https' : 'http';
+      }
       handle(req, res);
     });
 
-    // Leaving host unspecified lets Phusion Passenger intercept listen() cleanly
-    // while standard Node.js binds on all interfaces (0.0.0.0 / ::).
-    server.listen(port, () => {
+    const onReady = () => {
+      const bindLabel = host ? `${host}:${port}` : `port ${port}`;
       console.log(
-        `Masar Web Proxy ready on port ${port} (mode: ${dev ? 'development' : 'production'})`
+        `Masar Web Proxy ready on ${bindLabel} (mode: ${dev ? 'development' : 'production'})`
       );
-    });
+    };
+
+    // Leaving host unspecified by default lets Phusion Passenger intercept listen() cleanly,
+    // while setting HOST=0.0.0.0 binds explicitly for standalone VPS or IPv4 tunnels.
+    if (host) {
+      server.listen(port, host, onReady);
+    } else {
+      server.listen(port, onReady);
+    }
   })
   .catch((err) => {
     console.error('Failed to start Masar Web Proxy:', err);

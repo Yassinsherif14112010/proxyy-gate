@@ -36,7 +36,8 @@ export default function OptionsPanel({
     options.stripScripts === DEFAULT_PROXY_OPTIONS.stripScripts &&
     options.userAgent === DEFAULT_PROXY_OPTIONS.userAgent &&
     options.searchEngine === DEFAULT_PROXY_OPTIONS.searchEngine &&
-    options.blockImages === DEFAULT_PROXY_OPTIONS.blockImages;
+    options.blockImages === DEFAULT_PROXY_OPTIONS.blockImages &&
+    options.renderMode === DEFAULT_PROXY_OPTIONS.renderMode;
 
   return (
     <motion.div
@@ -65,6 +66,48 @@ export default function OptionsPanel({
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-200">
+        {/* Display Mode (Direct vs Framed) */}
+        <section className="p-6 space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-slate-900">
+              {dict.optionsRenderModeTitle}
+            </h2>
+            <p className="text-sm text-slate-600">{dict.optionsRenderModeDesc}</p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              aria-pressed={options.renderMode === 'direct'}
+              onClick={() => onUpdateOptions({ renderMode: 'direct' })}
+              className={`p-4 rounded-lg border text-start transition-colors space-y-1 ${
+                options.renderMode === 'direct'
+                  ? 'border-teal-700 bg-teal-50 text-teal-900'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <div className="text-sm font-semibold">{dict.renderModeDirect}</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {dict.renderModeDirectDesc}
+              </p>
+            </button>
+            <button
+              type="button"
+              aria-pressed={options.renderMode === 'framed'}
+              onClick={() => onUpdateOptions({ renderMode: 'framed' })}
+              className={`p-4 rounded-lg border text-start transition-colors space-y-1 ${
+                options.renderMode === 'framed'
+                  ? 'border-teal-700 bg-teal-50 text-teal-900'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <div className="text-sm font-semibold">{dict.renderModeFramed}</div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {dict.renderModeFramedDesc}
+              </p>
+            </button>
+          </div>
+        </section>
+
         {/* Search Engine */}
         <section className="p-6 space-y-4">
           <div className="space-y-1">

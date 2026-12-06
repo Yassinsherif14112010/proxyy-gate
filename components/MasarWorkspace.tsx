@@ -5,6 +5,7 @@ import { DICTIONARIES, Locale } from '@/lib/i18n';
 import {
   DEFAULT_PROXY_OPTIONS,
   ProxyOptions,
+  buildProxyApiUrl,
   getDisplayHost,
   normalizeUserInput,
 } from '@/lib/proxy-utils';
@@ -61,6 +62,10 @@ export default function MasarWorkspace() {
 
       const params = new URLSearchParams(window.location.search);
       const initialUrlParam = params.get('url');
+      const forcedMode = params.get('mode');
+      if (forcedMode === 'framed') {
+        setOptions((prev) => ({ ...prev, renderMode: 'framed' }));
+      }
       if (initialUrlParam) {
         const check = normalizeUserInput(initialUrlParam);
         if (check.ok) {
@@ -108,11 +113,19 @@ export default function MasarWorkspace() {
 
   const handleNavigate = useCallback(
     (url: string, recordHistory = true) => {
-      setActiveUrl(url);
-      setActiveView('proxy');
       if (recordHistory) {
         recordHistoryEntry(url);
       }
+      if (options.renderMode === 'direct') {
+        const directHref = buildProxyApiUrl(url, {
+          ...options,
+          renderMode: 'direct',
+        });
+        window.location.assign(directHref);
+        return;
+      }
+      setActiveUrl(url);
+      setActiveView('proxy');
       try {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.set('url', url);
@@ -121,7 +134,7 @@ export default function MasarWorkspace() {
         // Ignore history API issues
       }
     },
-    [recordHistoryEntry]
+    [options, recordHistoryEntry]
   );
 
   const handleClearActive = useCallback(() => {

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
+  ProxyRenderMode,
+  SEARCH_ENGINES,
+  SearchEngineId,
   USER_AGENT_STRINGS,
   UserAgentProfile,
   buildProxyApiUrl,
   buildSearchUrl,
+  normalizeUserInput,
   rewriteCssUrls,
   rewriteHtmlDocument,
 } from '@/lib/proxy-utils';
@@ -20,11 +24,21 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const INTERNAL_PROXY_PARAMS = new Set([
   'url',
   '__masar_target',
+  '__masar_input',
+  'mode',
+  'engine',
   'stripScripts',
   'ua',
   'blockImages',
   '_r',
 ]);
+
+function resolveSearchEngineParam(raw: string | null): SearchEngineId {
+  if (raw && SEARCH_ENGINES.some((e) => e.id === raw)) {
+    return raw as SearchEngineId;
+  }
+  return 'duckduckgo';
+}
 
 function escapeHtml(str: string): string {
   return str
@@ -47,19 +61,19 @@ function renderProxyErrorHtml(
   title: string,
   detail: string,
   status: number,
-  retryTargetUrl?: string
+  retryTargetUrl?: string,
+  renderMode: ProxyRenderMode = 'framed'
 ): NextResponse {
-  const retryHref = retryTargetUrl ? buildProxyApiUrl(retryTargetUrl) : '';
+  const retryHref = retryTargetUrl ? buildProxyApiUrl(retryTargetUrl, { renderMode }) : '';
   const ddgFallbackHref = retryTargetUrl
-    ? buildProxyApiUrl(buildSearchUrl(retryTargetUrl, 'duckduckgo'))
+    ? buildProxyApiUrl(buildSearchUrl(retryTargetUrl, 'duckduckgo'), { renderMode })
     : '';
 
-  const actionsHtml = retryTargetUrl
-    ? `<div class="actions">
-        <a class="btn primary" href="${escapeHtml(retryHref)}">إعادة المحاولة</a>
-        <a class="btn secondary" href="${escapeHtml(ddgFallbackHref)}">البحث عبر DuckDuckGo</a>
-      </div>`
-    : '';
+  const actionsHtml = `<div class="actions">
+        ${retryTargetUrl ? `<a class="btn primary" href="${escapeHtml(retryHref)}">إعادة المحاولة</a>` : ''}
+        ${retryTargetUrl ? `<a class="btn secondary" href="${escapeHtml(ddgFallbackHref)}">البحث عبر DuckDuckGo</a>` : ''}
+        <a class="btn secondary" href="/">العودة لبوابة مسار</a>
+      </div>`;
 
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -108,6 +122,14 @@ function renderProxyErrorHtml(
  */
 function resolveTargetUrlFromRequest(req: NextRequest): string | null {
   const { searchParams } = new URL(req.url);
+  const searchEngine = resolveSearchEngineParam(searchParams.get('engine'));
+
+  const directInput = searchParams.get('__masar_input')?.trim();
+  if (directInput) {
+    const normalized = normalizeUserInput(directInput, searchEngine);
+    return normalized.ok ? normalized.url : null;
+  }
+
   const explicitUrl = searchParams.get('url')?.trim();
   if (explicitUrl) {
     return explicitUrl;
@@ -204,7 +226,10 @@ async function readBoundedBody(res: Response): Promise<ArrayBuffer> {
 
 async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(req.url);
-  const stripScripts = searchParams.get('stripScripts') === '1';
+  const renderMode: ProxyRenderMode =
+    searchParams.get('mode') === 'direct' ? 'direct' : 'framed';
+  const searchEngine = resolveSearchEngineParam(searchParams.get('engine'));
+  const stripScripts = searchParams.get('stripScripts') === '1' || renderMode === 'direct';
   const blockImages = searchParams.get('blockImages') === '1';
   const uaParam = (searchParams.get('ua') || 'chrome') as UserAgentProfile;
   const userAgent = USER_AGENT_STRINGS[uaParam] ?? USER_AGENT_STRINGS.chrome;
@@ -214,7 +239,9 @@ async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
     return renderProxyErrorHtml(
       'أدخل رابطاً أو عبارة للبحث',
       'لم يتم تحديد موقع مستهدف. استخدم شريط البحث بالأعلى للانتقال إلى أي موقع.',
-      400
+      400,
+      undefined,
+      renderMode
     );
   }
 
@@ -226,7 +253,9 @@ async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
     return renderProxyErrorHtml(
       'رابط غير صالح',
       'تأكد من كتابة الرابط بشكل صحيح ثم حاول مرة أخرى.',
-      400
+      400,
+      undefined,
+      renderMode
     );
   }
 
@@ -235,7 +264,9 @@ async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
     return renderProxyErrorHtml(
       'عنوان محظور أو غير صالح',
       initialCheck.reason,
-      403
+      403,
+      undefined,
+      renderMode
     );
   }
 
@@ -342,6 +373,8 @@ async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
       stripScripts,
       userAgent: uaParam,
       blockImages,
+      renderMode,
+      searchEngine,
     };
 
     const responseHeaders = new Headers();
@@ -359,7 +392,8 @@ async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
           'رفض الموقع المستهدف الطلب مؤقتاً',
           'بعض المواقع تحد من الطلبات المتكررة من الخوادم السحابية. يمكنك إعادة المحاولة أو التبديل لمحرك بحث آخر.',
           upstream.status,
-          currentUrl
+          currentUrl,
+          renderMode
         );
       }
 
@@ -392,7 +426,9 @@ async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
       return renderProxyErrorHtml(
         'الملف يتجاوز الحد المسموح',
         'الحد الأقصى لحجم الصفحة أو الملف عبر البروكسي هو 12 ميجابايت.',
-        413
+        413,
+        undefined,
+        renderMode
       );
     }
     if (err instanceof Error && err.name === 'AbortError') {
@@ -400,14 +436,16 @@ async function handleProxyRequest(req: NextRequest): Promise<NextResponse> {
         'انتهت مهلة الاتصال',
         'استغرق الموقع المستهدف وقتاً طويلاً للاستجابة.',
         504,
-        currentUrl
+        currentUrl,
+        renderMode
       );
     }
     return renderProxyErrorHtml(
       'تعذّر الوصول للموقع المستهدف',
       'قد يكون الموقع غير متاح مؤقتاً أو يمنع الاتصال من عنوان الخادم الحالي.',
       502,
-      currentUrl
+      currentUrl,
+      renderMode
     );
   } finally {
     clearTimeout(timer);

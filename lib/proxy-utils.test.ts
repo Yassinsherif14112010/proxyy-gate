@@ -202,7 +202,40 @@ test('proxy URL builders produce clean encoded endpoints', () => {
     '/api/proxy?url=https%3A%2F%2Fexample.com&stripScripts=1&ua=mobile'
   );
   assert.equal(
+    buildProxyApiUrl('https://example.com', { renderMode: 'direct', searchEngine: 'bing' }),
+    '/api/proxy?url=https%3A%2F%2Fexample.com&mode=direct&stripScripts=1&engine=bing'
+  );
+  assert.equal(
     buildShareableViewerUrl('https://example.com', 'https://masar.run.app/'),
     'https://masar.run.app/?url=https%3A%2F%2Fexample.com'
   );
 });
+
+test('Direct Mode enforces script stripping, propagates mode=direct, and injects safe collapsible dock', () => {
+  const html = `<html><body><form action="/search"><input name="q"></form><a href="/article">Read</a><a href="javascript:alert(1)">Bad</a><iframe srcdoc="<script>alert(2)</script>"></iframe><script>alert("xss")</script><div onclick="evil()">Hi</div></body></html>`;
+  const direct = rewriteHtmlDocument(
+    html,
+    'https://example.com/path?a="><script>bad()</script>',
+    { renderMode: 'direct', stripScripts: false, searchEngine: 'google' }
+  );
+
+  // Scripts, inline event handlers, javascript: URLs, and srcdoc must be stripped in Direct Mode
+  assert.doesNotMatch(direct, /<script/i);
+  assert.doesNotMatch(direct, /onclick=/i);
+  assert.doesNotMatch(direct, /javascript:/i);
+  assert.doesNotMatch(direct, /srcdoc=/i);
+  assert.doesNotMatch(direct, /data-masar-bridge="1"/);
+
+  // Links and GET forms keep mode=direct and search engine
+  assert.match(direct, /mode=direct/);
+  assert.match(direct, /<input type="hidden" name="mode" value="direct" \/>/);
+  assert.match(direct, /<input type="hidden" name="engine" value="google" \/>/);
+
+  // Zero-JS floating dock is injected with safely escaped URL attribute and home/framed links
+  assert.match(direct, /id="masar-direct-dock"/);
+  assert.match(direct, /name="__masar_input"/);
+  assert.match(direct, /href="\/"/);
+  assert.match(direct, /mode=framed/);
+  assert.doesNotMatch(direct, /value="[^"]*<script/i);
+});
+

@@ -93,18 +93,29 @@ export const SEARCH_ENGINES: SearchEngineDefinition[] = [
   },
 ];
 
+export type ProxyRenderMode = 'direct' | 'framed';
+
 export interface ProxyOptions {
   stripScripts: boolean;
   userAgent: UserAgentProfile;
   searchEngine: SearchEngineId;
   blockImages: boolean;
+  renderMode: ProxyRenderMode;
 }
+
+export type ProxyRewriteOptions = Partial<
+  Pick<
+    ProxyOptions,
+    'stripScripts' | 'userAgent' | 'blockImages' | 'renderMode' | 'searchEngine'
+  >
+>;
 
 export const DEFAULT_PROXY_OPTIONS: ProxyOptions = {
   stripScripts: false,
   userAgent: 'chrome',
   searchEngine: 'duckduckgo',
   blockImages: false,
+  renderMode: 'direct',
 };
 
 export const USER_AGENT_STRINGS: Record<UserAgentProfile, string> = {
@@ -338,12 +349,16 @@ export function normalizeUserInput(
  */
 export function buildProxyApiUrl(
   targetUrl: string,
-  options?: Partial<Pick<ProxyOptions, 'stripScripts' | 'userAgent' | 'blockImages'>>,
+  options?: ProxyRewriteOptions,
   origin = ''
 ): string {
   const params = new URLSearchParams();
   params.set('url', targetUrl);
-  if (options?.stripScripts) {
+  const isDirect = options?.renderMode === 'direct';
+  if (isDirect) {
+    params.set('mode', 'direct');
+  }
+  if (options?.stripScripts || isDirect) {
     params.set('stripScripts', '1');
   }
   if (options?.userAgent && options.userAgent !== 'chrome') {
@@ -351,6 +366,9 @@ export function buildProxyApiUrl(
   }
   if (options?.blockImages) {
     params.set('blockImages', '1');
+  }
+  if (isDirect && options?.searchEngine && options.searchEngine !== 'duckduckgo') {
+    params.set('engine', options.searchEngine);
   }
   return `${origin}/api/proxy?${params.toString()}`;
 }
@@ -377,7 +395,11 @@ export function decodeHtmlAttributeEntities(raw: string): string {
 }
 
 function escapeHtmlAttrValue(val: string): string {
-  return val.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 }
 
 /**
@@ -387,13 +409,16 @@ function escapeHtmlAttrValue(val: string): string {
 export function rewriteResourceUrl(
   rawRef: string,
   baseUrl: string,
-  options?: Partial<Pick<ProxyOptions, 'stripScripts' | 'userAgent' | 'blockImages'>>
+  options?: ProxyRewriteOptions
 ): string {
   const decoded = decodeHtmlAttributeEntities(rawRef).trim();
   if (!decoded) return rawRef;
+  if (/^(javascript:|vbscript:)/i.test(decoded)) {
+    return '#';
+  }
   if (
     decoded.startsWith('#') ||
-    /^(data:|blob:|mailto:|tel:|javascript:|about:)/i.test(decoded) ||
+    /^(data:|blob:|mailto:|tel:|about:)/i.test(decoded) ||
     decoded.startsWith('/api/proxy?') ||
     decoded === '/api/proxy'
   ) {
@@ -420,7 +445,7 @@ export function rewriteResourceUrl(
 export function rewriteCssUrls(
   css: string,
   baseUrl: string,
-  options?: Partial<Pick<ProxyOptions, 'stripScripts' | 'userAgent' | 'blockImages'>>
+  options?: ProxyRewriteOptions
 ): string {
   let out = css.replace(
     /url\(\s*(?:'([^']+)'|"([^"]+)"|([^)'"\s]+))\s*\)/gi,
@@ -449,7 +474,7 @@ export function rewriteCssUrls(
 export function rewriteSrcset(
   srcset: string,
   baseUrl: string,
-  options?: Partial<Pick<ProxyOptions, 'stripScripts' | 'userAgent' | 'blockImages'>>
+  options?: ProxyRewriteOptions
 ): string {
   return srcset
     .split(',')
@@ -469,7 +494,7 @@ export function rewriteSrcset(
 export function rewriteHtmlForms(
   html: string,
   finalUrl: string,
-  options?: Partial<Pick<ProxyOptions, 'stripScripts' | 'userAgent' | 'blockImages'>>
+  options?: ProxyRewriteOptions
 ): string {
   return html.replace(/<form\b([^>]*)>/gi, (fullTag, rawAttrs: string) => {
     const methodMatch = rawAttrs.match(/\bmethod\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
@@ -516,10 +541,14 @@ export function rewriteHtmlForms(
         )
       : `${rawAttrs} action="/api/proxy"`;
 
+    const isDirect = options?.renderMode === 'direct';
     const hiddenFields: string[] = [
       `<input type="hidden" name="__masar_target" value="${escapeHtmlAttrValue(resolvedAction)}" />`,
     ];
-    if (options?.stripScripts) {
+    if (isDirect) {
+      hiddenFields.push(`<input type="hidden" name="mode" value="direct" />`);
+    }
+    if (options?.stripScripts || isDirect) {
       hiddenFields.push(`<input type="hidden" name="stripScripts" value="1" />`);
     }
     if (options?.userAgent && options.userAgent !== 'chrome') {
@@ -530,9 +559,74 @@ export function rewriteHtmlForms(
     if (options?.blockImages) {
       hiddenFields.push(`<input type="hidden" name="blockImages" value="1" />`);
     }
+    if (isDirect && options?.searchEngine && options.searchEngine !== 'duckduckgo') {
+      hiddenFields.push(
+        `<input type="hidden" name="engine" value="${escapeHtmlAttrValue(options.searchEngine)}" />`
+      );
+    }
 
     return `<form${updatedAttrs}>${hiddenFields.join('')}`;
   });
+}
+
+/**
+ * Builds a zero-JS, collapsible floating navigation dock for Direct Mode
+ * so users can search, change URLs, switch to Framed Mode, or return home
+ * even with scripts stripped for same-origin security.
+ */
+function buildDirectModeDockHtml(finalUrl: string, options?: ProxyRewriteOptions): string {
+  const safeUrlAttr = escapeHtmlAttrValue(finalUrl);
+  const safeHostText = escapeHtmlAttrValue(getDisplayHost(finalUrl));
+  const framedViewerParams = new URLSearchParams();
+  framedViewerParams.set('url', finalUrl);
+  framedViewerParams.set('mode', 'framed');
+  const safeFramedHref = escapeHtmlAttrValue(`/?${framedViewerParams.toString()}`);
+
+  const extraInputs: string[] = [
+    `<input type="hidden" name="mode" value="direct" />`,
+    `<input type="hidden" name="stripScripts" value="1" />`,
+  ];
+  if (options?.userAgent && options.userAgent !== 'chrome') {
+    extraInputs.push(
+      `<input type="hidden" name="ua" value="${escapeHtmlAttrValue(options.userAgent)}" />`
+    );
+  }
+  if (options?.blockImages) {
+    extraInputs.push(`<input type="hidden" name="blockImages" value="1" />`);
+  }
+  if (options?.searchEngine && options.searchEngine !== 'duckduckgo') {
+    extraInputs.push(
+      `<input type="hidden" name="engine" value="${escapeHtmlAttrValue(options.searchEngine)}" />`
+    );
+  }
+
+  return `<style data-masar-direct-style="1">
+#masar-direct-dock{position:fixed!important;top:10px!important;right:10px!important;z-index:2147483647!important;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif!important;direction:rtl!important;max-width:calc(100vw - 20px)!important;margin:0!important;padding:0!important;box-sizing:border-box!important;}
+#masar-direct-dock *{box-sizing:border-box!important;font-family:inherit!important;}
+#masar-direct-dock>summary{list-style:none!important;cursor:pointer!important;display:inline-flex!important;align-items:center!important;gap:6px!important;height:36px!important;padding:0 12px!important;border-radius:10px!important;background:rgba(15,23,42,0.88)!important;color:#f8fafc!important;border:1px solid rgba(255,255,255,0.16)!important;font-size:12px!important;font-weight:600!important;line-height:1!important;box-shadow:0 4px 14px rgba(15,23,42,0.22)!important;user-select:none!important;white-space:nowrap!important;}
+#masar-direct-dock>summary::-webkit-details-marker{display:none!important;}
+#masar-direct-dock[open]>summary{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;background:#0f172a!important;}
+#masar-direct-panel{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;padding:10px!important;background:#0f172a!important;color:#f8fafc!important;border:1px solid rgba(255,255,255,0.14)!important;border-radius:12px 0 12px 12px!important;box-shadow:0 10px 28px rgba(15,23,42,0.34)!important;width:min(560px,calc(100vw - 20px))!important;}
+#masar-direct-panel form{display:flex!important;flex:1 1 240px!important;gap:6px!important;margin:0!important;padding:0!important;}
+#masar-direct-panel input[type="text"]{flex:1 1 auto!important;min-width:120px!important;height:36px!important;padding:0 10px!important;border-radius:8px!important;border:1px solid #334155!important;background:#1e293b!important;color:#f8fafc!important;font-size:13px!important;direction:ltr!important;outline:none!important;}
+#masar-direct-panel button,#masar-direct-panel a{display:inline-flex!important;align-items:center!important;justify-content:center!important;height:36px!important;padding:0 12px!important;border-radius:8px!important;font-size:12px!important;font-weight:600!important;text-decoration:none!important;white-space:nowrap!important;cursor:pointer!important;border:none!important;}
+#masar-direct-panel button[type="submit"]{background:#0f766e!important;color:#ffffff!important;}
+#masar-direct-panel a.masar-btn-secondary{background:#1e293b!important;color:#e2e8f0!important;border:1px solid #334155!important;}
+#masar-direct-host{width:100%!important;font-size:11px!important;color:#94a3b8!important;direction:ltr!important;text-align:right!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;}
+</style>
+<details id="masar-direct-dock" data-masar-direct-dock="1">
+  <summary aria-label="بوابة مسار">بوابة مسار</summary>
+  <div id="masar-direct-panel">
+    <form action="/api/proxy" method="get">
+      ${extraInputs.join('')}
+      <input type="text" name="__masar_input" value="${safeUrlAttr}" placeholder="رابط موقع أو كلمة بحث..." aria-label="رابط الموقع أو كلمة البحث" />
+      <button type="submit">انتقال</button>
+    </form>
+    <a class="masar-btn-secondary" href="/">الرئيسية</a>
+    <a class="masar-btn-secondary" href="${safeFramedHref}">وضع الإطار</a>
+    <div id="masar-direct-host">${safeHostText}</div>
+  </div>
+</details>`;
 }
 
 /**
@@ -542,9 +636,15 @@ export function rewriteHtmlForms(
 export function rewriteHtmlDocument(
   html: string,
   finalUrl: string,
-  options?: Partial<Pick<ProxyOptions, 'stripScripts' | 'userAgent' | 'blockImages'>>
+  options?: ProxyRewriteOptions
 ): string {
   let out = html;
+  const isDirect = options?.renderMode === 'direct';
+  const effectiveStripScripts = Boolean(options?.stripScripts) || isDirect;
+  const effectiveOptions: ProxyRewriteOptions = {
+    ...options,
+    stripScripts: effectiveStripScripts,
+  };
 
   // Remove <base> tags so relative URLs don't bypass proxy rewriting
   out = out.replace(/<base\b[^>]*>/gi, '');
@@ -558,13 +658,15 @@ export function rewriteHtmlDocument(
   // Rewrite meta refresh redirects
   out = out.replace(
     /(<meta\b[^>]*http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["']\s*\d+\s*;\s*url=)([^"'>]+)(["'][^>]*>)/gi,
-    (_m, pre, urlPart, post) => `${pre}${rewriteResourceUrl(urlPart, finalUrl, options)}${post}`
+    (_m, pre, urlPart, post) =>
+      `${pre}${rewriteResourceUrl(urlPart, finalUrl, effectiveOptions)}${post}`
   );
 
-  // Optionally strip scripts in Safe No-JS mode
-  if (options?.stripScripts) {
+  // Strip scripts, inline event handlers, and srcdoc in Safe No-JS or Direct same-origin mode
+  if (effectiveStripScripts) {
     out = out.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
     out = out.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    out = out.replace(/\ssrcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
   }
 
   // Optionally block images to save bandwidth
@@ -573,12 +675,13 @@ export function rewriteHtmlDocument(
   }
 
   // Rewrite <form> elements BEFORE generic attribute rewriting so GET forms keep target URL
-  out = rewriteHtmlForms(out, finalUrl, options);
+  out = rewriteHtmlForms(out, finalUrl, effectiveOptions);
 
   // Rewrite inline <style> blocks
   out = out.replace(
     /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi,
-    (_m, open, body, close) => `${open}${rewriteCssUrls(body, finalUrl, options)}${close}`
+    (_m, open, body, close) =>
+      `${open}${rewriteCssUrls(body, finalUrl, effectiveOptions)}${close}`
   );
 
   // Rewrite inline style="..." url(...)
@@ -587,7 +690,7 @@ export function rewriteHtmlDocument(
     (_m, attr, dq, sq) => {
       const val = dq ?? sq ?? '';
       if (!val.includes('url(')) return _m;
-      const rewritten = rewriteCssUrls(val, finalUrl, options).replace(/"/g, "'");
+      const rewritten = rewriteCssUrls(val, finalUrl, effectiveOptions).replace(/"/g, "'");
       return `${attr}"${rewritten}"`;
     }
   );
@@ -597,7 +700,7 @@ export function rewriteHtmlDocument(
     /(\ssrcset\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
     (_m, attr, dq, sq) => {
       const val = dq ?? sq ?? '';
-      return `${attr}"${escapeHtmlAttrValue(rewriteSrcset(val, finalUrl, options))}"`;
+      return `${attr}"${escapeHtmlAttrValue(rewriteSrcset(val, finalUrl, effectiveOptions))}"`;
     }
   );
 
@@ -606,7 +709,7 @@ export function rewriteHtmlDocument(
     /(\s(?:href|src|poster)\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi,
     (_m, attr, dq, sq) => {
       const val = dq ?? sq ?? '';
-      const rewritten = rewriteResourceUrl(val, finalUrl, options);
+      const rewritten = rewriteResourceUrl(val, finalUrl, effectiveOptions);
       return `${attr}"${escapeHtmlAttrValue(rewritten)}"`;
     }
   );
@@ -620,8 +723,15 @@ export function rewriteHtmlDocument(
     '$1"_self"'
   );
 
-  // Inject lightweight postMessage bridge (only when scripts are allowed) so parent address bar syncs
-  if (!options?.stripScripts) {
+  // Inject zero-JS floating dock in Direct Mode, or lightweight postMessage bridge in Framed Mode
+  if (isDirect) {
+    const dockHtml = buildDirectModeDockHtml(finalUrl, effectiveOptions);
+    if (/<body\b[^>]*>/i.test(out)) {
+      out = out.replace(/<body\b[^>]*>/i, (bodyOpen) => `${bodyOpen}${dockHtml}`);
+    } else {
+      out = `${dockHtml}${out}`;
+    }
+  } else if (!effectiveStripScripts) {
     const safeUrlJson = JSON.stringify(finalUrl).replace(/</g, '\\u003c');
     const bridgeScript = `<script data-masar-bridge="1">(function(){try{window.parent&&window.parent!==window&&window.parent.postMessage({type:"MASAR_PROXY_LOADED",url:${safeUrlJson},title:document.title||""},"*");}catch(e){}})();</script>`;
     if (/<\/head>/i.test(out)) {

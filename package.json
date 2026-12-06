@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "node app.js",
+    "start:tunnel": "bash ./tunnel.sh",
     "lint": "eslint .",
     "clean": "next clean"
   },

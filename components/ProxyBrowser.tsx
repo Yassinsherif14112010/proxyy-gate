@@ -284,7 +284,10 @@ export default function ProxyBrowser({
       activeUrl,
       browserOrigin || 'http://localhost:3000'
     );
-    const rawProxyHref = buildProxyApiUrl(activeUrl, options);
+    const rawProxyHref = buildProxyApiUrl(activeUrl, {
+      ...options,
+      renderMode: 'direct',
+    });
     const BackIcon = locale === 'ar' ? ArrowRight : ArrowLeft;
     const ForwardIcon = locale === 'ar' ? ArrowLeft : ArrowRight;
 
@@ -574,14 +577,51 @@ export default function ProxyBrowser({
             </div>
           </div>
 
-          {/* Inline Privacy & Mode Controls */}
-          <div className="pt-1 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-700 border-t border-slate-200/80">
+          {/* Inline Display Mode, Privacy & Agent Controls */}
+          <div className="pt-2 flex flex-wrap items-center gap-x-5 gap-y-2.5 text-sm text-slate-700 border-t border-slate-200/80">
+            <div className="inline-flex items-center gap-2 min-h-10">
+              <span className="text-slate-600 whitespace-nowrap shrink-0">
+                {dict.renderModeLabel}:
+              </span>
+              <div
+                role="group"
+                aria-label={dict.renderModeLabel}
+                className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200"
+              >
+                <button
+                  type="button"
+                  aria-pressed={options.renderMode === 'direct'}
+                  onClick={() => onUpdateOptions({ renderMode: 'direct' })}
+                  className={`h-8 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    options.renderMode === 'direct'
+                      ? 'bg-white text-teal-900 shadow-xs font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {dict.renderModeDirect}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={options.renderMode === 'framed'}
+                  onClick={() => onUpdateOptions({ renderMode: 'framed' })}
+                  className={`h-8 px-3 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    options.renderMode === 'framed'
+                      ? 'bg-white text-teal-900 shadow-xs font-semibold'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {dict.renderModeFramed}
+                </button>
+              </div>
+            </div>
+
             <label className="inline-flex items-center gap-2 cursor-pointer select-none min-h-10">
               <input
                 type="checkbox"
-                checked={options.stripScripts}
+                checked={options.renderMode === 'direct' ? true : options.stripScripts}
+                disabled={options.renderMode === 'direct'}
                 onChange={(e) => onUpdateOptions({ stripScripts: e.target.checked })}
-                className="w-4 h-4 rounded border-slate-300 accent-teal-700"
+                className="w-4 h-4 rounded border-slate-300 accent-teal-700 disabled:opacity-60"
               />
               <span>{dict.safeModeLabel}</span>
             </label>
