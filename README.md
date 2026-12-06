@@ -1,11 +1,32 @@
-<div align="center">
+# بوابة مسار — Masar Web Proxy
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+خدمة ويب بروكسي سريعة وآمنة مبنية بـ Next.js تدعم 10 محركات بحث، إعادة كتابة الروابط والنماذج تلقائياً، والوضع الآمن بدون سكربتات، ومجهّزة للرفع على GitHub والتشغيل المباشر على VPS (بـ IP مباشر) أو Render.
 
-  <h1>Built with AI Studio</h2>
+## الرفع على GitHub
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+```bash
+git init
+git add .
+git commit -m "Initial commit: Masar Web Proxy"
+git branch -M main
+git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
+git push -u origin main
+```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## التشغيل المباشر على VPS عبر Docker (يفتح على `http://YOUR_VPS_IP`)
 
-</div>
+```bash
+git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git
+cd YOUR_REPO
+docker compose up -d --build
+```
+
+سيعمل الموقع مباشرةً على المنفذ `80` (يمكنك تعديل `"80:3000"` في `docker-compose.yml` لأي منفذ تريده).
+
+## التشغيل بدون Docker (Node.js 20+)
+
+```bash
+npm install
+npm run build
+npx next start -H 0.0.0.0 -p 3000
+```

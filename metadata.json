@@ -1,0 +1,6 @@
+{
+  "name": "بوابة مسار — Masar Web Proxy",
+  "description": "خدمة ويب بروكسي سريعة وآمنة لتصفح المواقع عبر خادم وسيط مع عرض عنوان IP الخادم ورابط الدخول المباشر.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

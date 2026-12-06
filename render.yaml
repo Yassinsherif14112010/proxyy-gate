@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: masar-web-proxy
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install && npm run build
+    startCommand: npx next start -H 0.0.0.0 -p ${PORT:-10000}
+    healthCheckPath: /api/server-info
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
